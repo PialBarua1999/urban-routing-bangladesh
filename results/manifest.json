@@ -1,0 +1,9 @@
+{
+  "python": "3.15.2",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "solver": "3.12.16 9.14.6206",
+  "config_sha256": "e9af6017b37624e15e406e1b8ef2bdc8d8f30f63af88ea6103c5a8efce0fed35",
+  "cases": 230,
+  "runs": 920,
+  "quick": false
+}

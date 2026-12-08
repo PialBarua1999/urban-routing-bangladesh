@@ -1,0 +1,18 @@
+{
+  "topologies": ["grid", "radial", "irregular", "hybrid"],
+  "profiles": ["dense", "commercial", "mixed", "disruption"],
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "development_seeds": [11, 12],
+  "stress_seeds": [101, 102, 103, 104],
+  "variants": ["reference", "missing", "storm", "tight", "large", "low_capacity", "slow_dispatch"],
+  "methods": ["distance", "greedy", "ortools", "rolling"],
+  "dispatch_interval": 6,
+  "last_dispatch": 96,
+  "unit_cost_km": 12,
+  "unit_cost_duty_min": 1,
+  "tour_cost": 8,
+  "distance_weight": 1,
+  "drive_weight": 1,
+  "tardy_weight": 5,
+  "unserved_weight": 500
+}

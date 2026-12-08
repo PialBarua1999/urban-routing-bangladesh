@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Multi-Structure Urban Routing and Dynamic Load Optimization</title>
+  <style>
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for citations */
+    div.csl-bib-body { }
+    div.csl-entry {
+      clear: both;
+      margin-bottom: 0em;
+    }
+    .hanging-indent div.csl-entry {
+      margin-left:2em;
+      text-indent:-2em;
+    }
+    div.csl-left-margin {
+      min-width:2em;
+      float:left;
+    }
+    div.csl-right-inline {
+      margin-left:2em;
+      padding-left:1em;
+    }
+    div.csl-indent {
+      margin-left: 2em;
+    }  </style>
+  <link rel="stylesheet" href="print.css" />
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Multi-Structure Urban Routing and Dynamic Load
+Optimization</h1>
+<p class="subtitle">A synthetic simulation and real-world readiness
+framework for Bangladesh</p>
+</header>
+<h2 id="abstract">Abstract</h2>
+<p>A depot dispatcher must choose which parcels to load before knowing
+later demand or the road conditions a driver will encounter. We compared
+four dispatch policies on identical streams of released orders, observed
+road conditions and vehicle returns. The primary design crossed four
+network structures with four operating profiles and eight seeds, giving
+128 paired instances. Six development instances and 96 stress instances
+brought the total to 230. The proposed rolling insertion engine filled
+77.06% of dispatched capacity and delivered 67.81% of all orders on
+time. A repeated OR-Tools capacitated time-window solver achieved 74.50%
+load utilization and 74.06% on-time delivery. The rolling engine
+incurred 303.80 more composite loss points per instance on average than
+OR-Tools. Network structure, closures and resource pressure changed
+service outcomes. All physical traces passed checks for vehicle
+capacity, release times, service and return chronology. These findings
+establish a reproducible synthetic benchmark. Applying its rankings to a
+Bangladeshi city requires further evidence on streets, traffic, order
+arrivals and fleet operations.</p>
+<p><strong>Keywords</strong> — dynamic vehicle routing, time windows,
+load allocation, computational simulation, Bangladesh, external
+validation.</p>
+<h2 id="problem-and-research-questions">1. Problem and research
+questions</h2>
+<p>Dhaka’s congestion and Bangladesh’s urban transport infrastructure
+constraints motivate the setting <span class="citation"
+data-cites="wb2021">(World Bank 2021)</span>. A least-distance path
+between two customers solves only one part of a delivery operation.
+Sending a nearly full vehicle towards several distant stops can leave
+little fleet capacity at the depot when urgent orders arrive. The
+operational problem is to select loads, vehicles and visit sequences
+under partial information while accounting for delayed and unserved
+deliveries.</p>
+<p>The objectives are to isolate differences among dispatch policies,
+test the stability of those differences across structures and
+perturbations, and specify the evidence required for field validation.
+Three questions guide the analysis.</p>
+<ol type="1">
+<li>With identical order releases and road states, how do four policies
+trade distance, cost, punctuality and dispatched capacity?</li>
+<li>How do policy outcomes change on a withheld network family, under
+restricted capacity and under degraded observations or operating
+conditions?</li>
+<li>Which inputs and independent checks are needed to translate a
+synthetic comparison into evidence about a real depot?</li>
+</ol>
+<h2 id="related-work-and-contribution">2. Related work and
+contribution</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Research stream</th>
+<th>Established result or design</th>
+<th>Consequence for this experiment</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Capacitated routing</td>
+<td>Diverse CVRP benchmark instances expose differences among methods
+<span class="citation" data-cites="uchoa2017">(Uchoa et al.
+2017)</span>.</td>
+<td>Vary geometry and vehicle capacity, and report the comparison on
+common instances.</td>
+</tr>
+<tr class="even">
+<td>Time windows</td>
+<td>Window placement and tightness affect routing heuristics, including
+insertion <span class="citation" data-cites="solomon1987">(Solomon
+1987)</span>.</td>
+<td>Keep earliest service hard and measure lateness against a soft
+deadline.</td>
+</tr>
+<tr class="odd">
+<td>Dynamic information</td>
+<td>Dynamic VRP distinguishes decisions using available information from
+later updates <span class="citation" data-cites="pillac2013">(Pillac et
+al. 2013)</span>. Dispatch waves allow repeated depot decisions <span
+class="citation" data-cites="klapp2018">(Klapp, Erera, and Toriello
+2018)</span>.</td>
+<td>Release orders progressively and fix the manifest of each departed
+vehicle.</td>
+</tr>
+<tr class="even">
+<td>Dynamic benchmarking</td>
+<td>The EURO Meets NeurIPS competition includes static and dynamic VRPTW
+settings <span class="citation" data-cites="kool2022">(Kool et al.
+2022)</span>.</td>
+<td>Include a solver that can also replan at every dispatch
+opportunity.</td>
+</tr>
+<tr class="odd">
+<td>Time-varying travel</td>
+<td>Edge travel times can depend on the time of travel <span
+class="citation" data-cites="ichoua2003">(Ichoua, Gendreau, and Potvin
+2003)</span>.</td>
+<td>Separate dispatch estimates from actual edge-entry conditions and
+record closure waiting.</td>
+</tr>
+<tr class="even">
+<td>Model validity</td>
+<td>Verification and intended-use validation require different evidence
+<span class="citation" data-cites="sargent2013">(Sargent 2013)</span>.
+OSMnx can acquire street geometry <span class="citation"
+data-cites="boeing2017">(Boeing 2017)</span>.</td>
+<td>Audit synthetic traces now and define checks for a future geometry
+and field-data study.</td>
+</tr>
+</tbody>
+</table>
+<p>The gap addressed here is an <strong>evaluation gap within this
+study’s scope</strong>. A dispatcher needs to know whether a
+load-efficient policy remains timely across different networks, how
+observation loss changes the ranking, and which conclusions survive a
+change of data source. The cited work supplies the individual concepts.
+The contribution is their joint operationalization in an inspectable
+Bangladesh-inspired experiment. This targeted review does not establish
+priority for a new algorithm.</p>
+<h2 id="conceptual-framework-and-scenario-construction">3. Conceptual
+framework and scenario construction</h2>
+<p><strong>Causal sequence.</strong> Geometry determines the available
+paths. The operating profile and seed determine orders and exogenous
+edge states. At each dispatch wave, the policy sees released orders,
+observed road conditions and vehicles currently at the depot. Its load
+and route decisions determine which paths are entered and when. Realized
+travel and service times then determine subsequent vehicle availability.
+Paired evaluation holds exogenous inputs fixed across methods while
+allowing their fleet states to diverge.</p>
+<figure>
+<img src="../figures/road_structures.png"
+alt="Four synthetic road families for seed 101. The square indicates the depot. Lines show two-way roads." />
+<figcaption aria-hidden="true">Four synthetic road families for seed
+101. The square indicates the depot. Lines show two-way
+roads.</figcaption>
+</figure>
+<p>Each reference instance has 25 nodes, 24 parcel orders and three
+vehicles with capacities 8, 9 and 10 abstract load units. The grid has
+orthogonal links. The radial graph has rings, radial spokes and selected
+central connections. The irregular graph connects random points to a
+preceding neighbour and adds local nearest-neighbour links. The hybrid
+adds diagonal connectors to a grid. Edge length equals geometric
+distance multiplied by a uniform factor from 0.8 to 1.15, floored at
+0.05 km. Free-flow pace takes one of three values, 2.2, 3.0 or 3.8
+minutes/km.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Operating profile</th>
+<th>Synthetic mechanism</th>
+<th>Bangladesh-inspired interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Dense</td>
+<td>The peak travel-time multiplier rises to 1.75.</td>
+<td>A congestion-prone urban core.</td>
+</tr>
+<tr class="even">
+<td>Commercial</td>
+<td>Each order has a 65% chance of selecting one of three demand
+hubs.</td>
+<td>Repeated deliveries to market or warehouse clusters.</td>
+</tr>
+<tr class="odd">
+<td>Mixed</td>
+<td>Dispersed orders on roads with heterogeneous base paces.</td>
+<td>Movement across faster links and slower local streets.</td>
+</tr>
+<tr class="even">
+<td>Disruption</td>
+<td>Closure probability per edge-period increases from 0.012 to
+0.09.</td>
+<td>Intermittent access loss, for example during waterlogging.</td>
+</tr>
+</tbody>
+</table>
+<p>The other profiles use a 1.35 peak multiplier. All profiles also
+receive independent multiplicative jitter from 0.9 to 1.3. The peak
+covers minutes 24 through 71.99. Traffic updates every 12 minutes.
+Unobserved edges revert to free-flow pace in planning, including when
+their true state is closed. A known closure receives a waiting proxy
+until the next update. During execution a vehicle waits until the edge
+actually reopens. Open-edge pace is sampled at entry and held through
+that traversal. Consecutive closed periods extend the wait. After the 24
+generated periods, free-flow travel resumes. These assumptions permit
+discontinuities in travel time and do not enforce a continuous FIFO
+traffic model.</p>
+<p>An order is initially available with probability 0.4. Otherwise its
+release minute is sampled uniformly from 1 to 85. Its earliest service
+is zero to eight minutes after release, with an additional 15 to 38
+minutes until due. Integer demand is one to four units and service
+requires one to three minutes. A vehicle loads only at the common depot.
+Dispatched parcels stay aboard until delivered. The final dispatch is at
+minute 96 and committed trips may finish later.</p>
+<h2 id="optimization-model-and-implementation">4. Optimization model and
+implementation</h2>
+<p>Let a tour column r specify a departure wave, a vehicle k, a sequence
+of distinct orders, connecting road paths and a return to the depot. Let
+y(r) be a binary choice and u(i) indicate a final unserved order. Define
+distance D in km, edge travel and closure waiting T in minutes, total
+vehicle duty H in minutes, number of departures N and total positive
+service-start lateness L in minutes. The cost proxy is C = 12D + H + 8N.
+It is expressed in synthetic units. The realized evaluation loss is</p>
+<p><strong>minimize J = C + D + T + 5L + 500 Σᵢ u(i).</strong></p>
+<p>For every order i, the sum of chosen tours containing i, plus u(i),
+equals one. For each tour assigned to k, total parcel demand cannot
+exceed its capacity. Every included order must be released by departure.
+A service start equals the later of arrival and earliest service. The
+next traversal starts after service. L sums the positive differences
+between service start and deadline. At most one chosen tour for a
+vehicle may occupy any instant, with availability restored at depot
+return. Decisions at a wave depend only on information observed by that
+wave. Together these conditions define a multi-trip, non-anticipative
+route-selection problem with soft latest times. Hard physical
+feasibility and compliance with all deadlines are reported
+separately.</p>
+<p>The scalar weights intentionally count movement both through the cost
+proxy and as a routing preference. No empirical willingness-to-pay
+interpretation is attached. The evaluation objective also counts waiting
+at a customer and service in H. For planning, both workload-aware
+methods approximate C using predicted edge times and a departure charge.
+Service and early waits advance the predicted clock but do not incur a
+separate duty charge in the planning surrogate. The OR-Tools soft bound
+measures lateness relative to the wave, clipping a past due time to
+zero. Consequently, overdue orders can have a different marginal
+priority from the rolling engine. No policy computes the global optimum
+of J.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Policy</th>
+<th>Assignment and routing rule at each six-minute wave</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Distance</td>
+<td>Append the feasible order–vehicle pair with minimum additional leg
+distance. Use distance-weighted Dijkstra paths.</td>
+</tr>
+<tr class="even">
+<td>Greedy</td>
+<td>Append the feasible pair with minimum estimated leg time. Compute
+paths with observed travel-time weights.</td>
+</tr>
+<tr class="odd">
+<td>OR-Tools</td>
+<td>Solve a snapshot capacitated VRPTW with time and load dimensions,
+optional orders and soft deadlines. Use parallel cheapest insertion,
+greedy descent, integer hundredths and a 12-solution limit <span
+class="citation" data-cites="googlevrp">(Google for Developers,
+n.d.)</span>.</td>
+</tr>
+<tr class="even">
+<td>Rolling engine</td>
+<td>Test each unassigned order at every insertion position of every
+available vehicle. Accept the smallest marginal increase in predicted
+weighted travel, tour and lateness cost below the unserved penalty.
+Repeat until no insertion qualifies.</td>
+</tr>
+</tbody>
+</table>
+<p>All policies receive the same opportunities to replan. Available
+vehicles can depart together. Orders omitted from a snapshot remain
+eligible at later waves. Dijkstra paths and the order sequence are
+committed at departure. Busy vehicles execute those paths even when
+later observations would favour a detour. This design isolates depot
+decisions and avoids giving one policy knowledge of future closures. The
+computational cost of rolling insertion grows with backlog, candidate
+positions and the length of the sequences rescored.</p>
+<h2 id="experimental-design-and-measurement">5. Experimental design and
+measurement</h2>
+<p>The primary evaluation comprises 4 structures × 4 profiles × 8 seeds
+(101–108). Two separate development seeds (11–12) use the first three
+families and the mixed profile. Hybrid is withheld from the development
+split. Policies are hand-specified and use no fitted parameters. The
+hybrid experiment tests algorithm transfer across a generator family.
+The remaining 96 instances use four structures, four evaluation seeds
+and six stress variants under the mixed profile. Each variant changes
+one named factor except the deliberately combined scale test.
+Development and stress runs are excluded from primary means.</p>
+<p>Each policy sees the same realized instance, including masked
+observations. The observational unit for comparisons is the instance. To
+summarize uncertainty, first compute each rolling-minus-baseline
+difference on its paired instance. Average across the 16 cells within
+each seed, then resample the eight seed means with replacement 4,000
+times. Report empirical 2.5% and 97.5% limits, conditional on these
+fixed geometry families and profiles. The eight seed blocks limit
+precision. These are descriptive intervals without multiple-comparison
+correction. An exploratory expectation was that improved loading could
+preserve punctuality. The comparison tests that expectation
+directly.</p>
+<p>On-time delivery is the percentage of <strong>all released
+orders</strong> served at or before their due time. Unserved orders stay
+in its denominator. Utilization is total dispatched demand divided by
+the sum of vehicle capacity across dispatched tours. It measures load
+fill at departure. Fleet idle time is a separate concept. Runtime covers
+planning, simulation and metric calculation per instance, including the
+solver worker round trip, excluding interpreter startup, data generation
+and disk writes. Tests include overweight demand, masked closures,
+connected networks and invariance of initial departures to removal of
+unreleased orders. The independent trace traversal checks chronological
+service, physical edges, returned vehicles and load conservation.</p>
+<h2 id="results">6. Results</h2>
+<table>
+<colgroup>
+<col style="width: 15%" />
+<col style="width: 21%" />
+<col style="width: 21%" />
+<col style="width: 21%" />
+<col style="width: 21%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Mean per primary instance</th>
+<th style="text-align: right;">Distance</th>
+<th style="text-align: right;">Greedy</th>
+<th style="text-align: right;">OR-Tools</th>
+<th style="text-align: right;">Rolling</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Composite loss</td>
+<td style="text-align: right;">2379.67</td>
+<td style="text-align: right;">2244.21</td>
+<td style="text-align: right;">1988.10</td>
+<td style="text-align: right;">2291.90</td>
+</tr>
+<tr class="even">
+<td>Distance (km)</td>
+<td style="text-align: right;">62.21</td>
+<td style="text-align: right;">67.01</td>
+<td style="text-align: right;">65.05</td>
+<td style="text-align: right;">68.72</td>
+</tr>
+<tr class="odd">
+<td>Travel incl. closure waits (min)</td>
+<td style="text-align: right;">255.70</td>
+<td style="text-align: right;">250.77</td>
+<td style="text-align: right;">245.32</td>
+<td style="text-align: right;">257.22</td>
+</tr>
+<tr class="even">
+<td>Operating cost (synthetic units)</td>
+<td style="text-align: right;">1120.17</td>
+<td style="text-align: right;">1176.08</td>
+<td style="text-align: right;">1145.57</td>
+<td style="text-align: right;">1197.23</td>
+</tr>
+<tr class="odd">
+<td>Sum of tardiness (min)</td>
+<td style="text-align: right;">135.19</td>
+<td style="text-align: right;">122.73</td>
+<td style="text-align: right;">86.90</td>
+<td style="text-align: right;">111.56</td>
+</tr>
+<tr class="even">
+<td>Unserved orders</td>
+<td style="text-align: right;">0.53</td>
+<td style="text-align: right;">0.27</td>
+<td style="text-align: right;">0.20</td>
+<td style="text-align: right;">0.42</td>
+</tr>
+<tr class="odd">
+<td>On-time delivery (%)</td>
+<td style="text-align: right;">68.72</td>
+<td style="text-align: right;">71.71</td>
+<td style="text-align: right;">74.06</td>
+<td style="text-align: right;">67.81</td>
+</tr>
+<tr class="even">
+<td>Dispatched load utilization (%)</td>
+<td style="text-align: right;">76.34</td>
+<td style="text-align: right;">74.10</td>
+<td style="text-align: right;">74.50</td>
+<td style="text-align: right;">77.06</td>
+</tr>
+<tr class="odd">
+<td>Computation (ms)</td>
+<td style="text-align: right;">1.64</td>
+<td style="text-align: right;">2.36</td>
+<td style="text-align: right;">26.04</td>
+<td style="text-align: right;">2.81</td>
+</tr>
+</tbody>
+</table>
+<figure>
+<img src="../figures/policy_comparison.png"
+alt="Policy means across the 128 paired primary instances. Lower loss and higher punctuality are preferred." />
+<figcaption aria-hidden="true">Policy means across the 128 paired
+primary instances. Lower loss and higher punctuality are
+preferred.</figcaption>
+</figure>
+<p>OR-Tools had the lowest mean loss. Rolling used fewer tours than
+OR-Tools (8.45 versus 8.85 per instance) and filled more capacity, yet
+accumulated more travel and tardiness. A plausible mechanism is that the
+insertion rule rewards filling an existing trip while some orders
+benefit from another vehicle departing in parallel. The experiment
+records the association. An ablation of the departure charge would be
+needed to attribute causality to that term.</p>
+<p>The rolling-minus-OR-Tools difference in loss was +303.80 points
+(seed-block interval +231.44 to +396.44). The corresponding punctuality
+difference was −6.25 percentage points (−7.91 to −4.72). Against
+distance dispatch, rolling’s loss difference was −87.77 (−181.71 to
++12.36). Against greedy dispatch it was +47.69 (−48.05 to +138.67).
+Neither latter interval establishes a stable direction for loss.
+Physical constraints passed in all 920 runs. An order’s soft deadline
+could still be missed.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Network</th>
+<th style="text-align: right;">Distance on time (%)</th>
+<th style="text-align: right;">Greedy</th>
+<th style="text-align: right;">OR-Tools</th>
+<th style="text-align: right;">Rolling</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Grid</td>
+<td style="text-align: right;">65.0</td>
+<td style="text-align: right;">70.1</td>
+<td style="text-align: right;">70.6</td>
+<td style="text-align: right;">67.1</td>
+</tr>
+<tr class="even">
+<td>Radial</td>
+<td style="text-align: right;">81.2</td>
+<td style="text-align: right;">81.8</td>
+<td style="text-align: right;">85.0</td>
+<td style="text-align: right;">75.3</td>
+</tr>
+<tr class="odd">
+<td>Irregular</td>
+<td style="text-align: right;">61.2</td>
+<td style="text-align: right;">62.6</td>
+<td style="text-align: right;">67.6</td>
+<td style="text-align: right;">60.8</td>
+</tr>
+<tr class="even">
+<td>Hybrid, withheld</td>
+<td style="text-align: right;">67.4</td>
+<td style="text-align: right;">72.4</td>
+<td style="text-align: right;">73.0</td>
+<td style="text-align: right;">68.1</td>
+</tr>
+</tbody>
+</table>
+<p>The radial cases yielded the highest punctuality for every method.
+The central depot and short hub connections are relevant competing
+explanations. Topology labels also change edge lengths, so these figures
+cannot isolate an effect of topology alone. On the withheld hybrid
+family the OR-Tools advantage over rolling persisted.</p>
+<h3 id="stress-and-sensitivity">Stress and sensitivity</h3>
+<table>
+<colgroup>
+<col style="width: 15%" />
+<col style="width: 21%" />
+<col style="width: 21%" />
+<col style="width: 21%" />
+<col style="width: 21%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Mixed-profile condition</th>
+<th style="text-align: right;">Rolling loss</th>
+<th style="text-align: right;">OR-Tools loss</th>
+<th style="text-align: right;">Rolling on time (%)</th>
+<th style="text-align: right;">Rolling unserved</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Matched reference</td>
+<td style="text-align: right;">2058</td>
+<td style="text-align: right;">1807</td>
+<td style="text-align: right;">73.96</td>
+<td style="text-align: right;">0.06</td>
+</tr>
+<tr class="even">
+<td>35% missing traffic observations</td>
+<td style="text-align: right;">2113</td>
+<td style="text-align: right;">1831</td>
+<td style="text-align: right;">71.88</td>
+<td style="text-align: right;">0.25</td>
+</tr>
+<tr class="odd">
+<td>18% closure probability</td>
+<td style="text-align: right;">3542</td>
+<td style="text-align: right;">2906</td>
+<td style="text-align: right;">49.48</td>
+<td style="text-align: right;">1.81</td>
+</tr>
+<tr class="even">
+<td>Halved deadline slack</td>
+<td style="text-align: right;">2621</td>
+<td style="text-align: right;">2533</td>
+<td style="text-align: right;">42.45</td>
+<td style="text-align: right;">0.06</td>
+</tr>
+<tr class="odd">
+<td>Vehicle capacities 5, 6 and 7</td>
+<td style="text-align: right;">2836</td>
+<td style="text-align: right;">2609</td>
+<td style="text-align: right;">66.15</td>
+<td style="text-align: right;">1.25</td>
+</tr>
+<tr class="even">
+<td>Twelve-minute dispatch waves</td>
+<td style="text-align: right;">2133</td>
+<td style="text-align: right;">1885</td>
+<td style="text-align: right;">71.35</td>
+<td style="text-align: right;">0.06</td>
+</tr>
+<tr class="odd">
+<td>49 nodes and 48 orders</td>
+<td style="text-align: right;">12005</td>
+<td style="text-align: right;">11055</td>
+<td style="text-align: right;">34.90</td>
+<td style="text-align: right;">18.50</td>
+</tr>
+</tbody>
+</table>
+<p>Each row averages the same four seeds and four structures. The
+reference uses that matched subset rather than the entire primary
+sample. Missing observations had a smaller effect on rolling punctuality
+than physical closures. Short windows substantially reduced punctuality
+with little change in the unserved count. In the larger setting, both
+geography and demand grew while fleet capacity stayed fixed. Rolling
+runtime increased from 2.94 to 15.40 ms and 18.50 orders remained
+unserved. This is a two-size capacity-pressure test, insufficient to
+infer asymptotic complexity or maximum deployment scale.</p>
+<h2 id="bangladesh-specific-readiness-assessment">7. Bangladesh-specific
+readiness assessment</h2>
+<p>A readiness assessment should connect each modelling assumption to a
+measurable field check <span class="citation"
+data-cites="sargent2013">(Sargent 2013)</span>. The present evidence
+supports internal simulation verification. The following validation
+design identifies the measurements required to evaluate external
+validity.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Domain</th>
+<th>Required evidence</th>
+<th>Calibration and independent check</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Street access</td>
+<td>Dated, directed OSM geometry, surveyed one-way and turn
+restrictions, vehicle-specific access.</td>
+<td>Map-match sampled traces, audit unreachable stops and compare
+observed path lengths by road class.</td>
+</tr>
+<tr class="even">
+<td>Congestion</td>
+<td>Timestamped GPS or probe speeds by corridor, direction, day and peak
+period.</td>
+<td>Fit time-bin travel distributions on early weeks. Evaluate held-out
+median absolute error and upper-quantile coverage.</td>
+</tr>
+<tr class="odd">
+<td>Waterlogging and closures</td>
+<td>Geocoded event start, end, blocked vehicle classes and reopening
+reports.</td>
+<td>Fit spatially correlated closure durations. Check held-out event
+delay and detour distributions.</td>
+</tr>
+<tr class="even">
+<td>Orders and dwell</td>
+<td>Pseudonymous releases, promised windows, service timestamps, parcel
+weights and depot coordinates.</td>
+<td>Estimate release intensity, clustering and dwell distributions.
+Check held-out hourly counts and tardiness.</td>
+</tr>
+<tr class="odd">
+<td>Fleet and cost</td>
+<td>Payload limits, actual loading, driver shifts, fuel, maintenance and
+labour records.</td>
+<td>Estimate trip and time cost by vehicle class. Compare total
+route-day cost with depot records.</td>
+</tr>
+<tr class="even">
+<td>Missingness</td>
+<td>GPS gaps, transmission delays and coverage by road class.</td>
+<td>Estimate conditional observation loss. Replay recorded gaps and
+compare route feasibility and ranking.</td>
+</tr>
+</tbody>
+</table>
+<p>Start with a dated geometry extract using OSMnx <span
+class="citation" data-cites="boeing2017">(Boeing 2017)</span>. Label
+that experiment <strong>real road geometry with synthetic traffic and
+demand</strong>. Next, separate calibration weeks from later test weeks
+and reserve another depot or service area for geographic transfer.
+Estimate parameters on calibration data, freeze the model, replay
+timestamped orders in information order and compare predicted route-day
+outcomes with dispatcher logs. A shadow pilot can run the proposed
+policy alongside normal operations before any intervention. Observed
+delivery times exist only for routes actually driven. Counterfactual
+routes require cautiously validated travel-time estimates or an
+appropriately designed prospective comparison.</p>
+<p>Before inspecting test data, agree with the operator on tolerances
+for journey-time error, tail delay, service reliability and permissible
+route violations. Report results by peak period, neighbourhood and
+vehicle class, together with uncertainty across route-days. The package
+contains no local field records and no empirical pass/fail result for
+those criteria.</p>
+<h2 id="limitations-future-research-and-conclusion">8. Limitations,
+future research and conclusion</h2>
+<p>The undirected graphs omit turns, one-way streets, heterogeneous
+vehicle access and loading queues. Synthetic traffic shocks are mostly
+independent across edges. Commercial clustering and depot centrality
+simplify actual demand. The planning horizon ends at a dispatch cutoff
+and permits returns after it. Arbitrary weights, small numbers of seeds
+and limited solver search affect the ranking. The one-step insertion
+engine lacks anticipation of future orders and cannot divert vehicles
+already carrying parcels. Predicted and realized time are computed from
+a common simulation model. A successful software replay therefore cannot
+establish calibration accuracy.</p>
+<p>Priority extensions include factorial variation of road size and
+demand independently, objective-weight ablations, equal-time solver
+budgets and spatially persistent disruption processes. A validated
+second-depot study could test whether higher load utilization remains
+associated with lower punctuality under observed traffic. For the
+defined experiment, OR-Tools offered the best overall service–cost
+compromise under the stated objective. The rolling engine demonstrated a
+measurable utilization advantage whose service cost can be examined at
+the level of individual tours.</p>
+<p><strong>Data and code availability.</strong> The accompanying
+repository contains all seeded worlds, policy-level results, full
+traces, a locked solver environment and an offline timeline dashboard.
+The reference results can be reconstructed using the documented
+launcher. No personal data were collected.</p>
+<h1 class="unnumbered" id="references">References</h1>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-boeing2017" class="csl-entry" role="listitem">
+Boeing, Geoff. 2017. <span>“OSMnx: New Methods for Acquiring,
+Constructing, Analyzing, and Visualizing Complex Street
+Networks.”</span> <em>Computers, Environment and Urban Systems</em> 65:
+126–39. <a
+href="https://doi.org/10.1016/j.compenvurbsys.2017.05.004">https://doi.org/10.1016/j.compenvurbsys.2017.05.004</a>.
+</div>
+<div id="ref-googlevrp" class="csl-entry" role="listitem">
+Google for Developers. n.d. <span>“Vehicle Routing Problem with Time
+Windows.”</span> <a
+href="https://developers.google.com/optimization/routing/vrptw">https://developers.google.com/optimization/routing/vrptw</a>.
+</div>
+<div id="ref-ichoua2003" class="csl-entry" role="listitem">
+Ichoua, Soumia, Michel Gendreau, and Jean-Yves Potvin. 2003.
+<span>“Vehicle Dispatching with Time-Dependent Travel Times.”</span>
+<em>European Journal of Operational Research</em> 144: 379–96. <a
+href="https://doi.org/10.1016/S0377-2217(02)00147-9">https://doi.org/10.1016/S0377-2217(02)00147-9</a>.
+</div>
+<div id="ref-klapp2018" class="csl-entry" role="listitem">
+Klapp, Mathias A., Alan L. Erera, and Alejandro Toriello. 2018.
+<span>“The Dynamic Dispatch Waves Problem for Same-Day Delivery.”</span>
+<em>European Journal of Operational Research</em> 271: 519–34. <a
+href="https://doi.org/10.1016/j.ejor.2018.05.032">https://doi.org/10.1016/j.ejor.2018.05.032</a>.
+</div>
+<div id="ref-kool2022" class="csl-entry" role="listitem">
+Kool, Wouter, Laurens Bliek, Danilo Numeroso, Robbert Reijnen, Reza
+Refaei Afshar, Yingqian Zhang, Tom Catshoek, et al. 2022. <span>“EURO
+Meets NeurIPS 2022 Vehicle Routing Competition: Problem Setting and
+Rules.”</span> <a
+href="https://euro-neurips-vrp-2022.challenges.ortec.com/assets/pdf/euro-neurips-vrp-2022-rules-2-aug.pdf">https://euro-neurips-vrp-2022.challenges.ortec.com/assets/pdf/euro-neurips-vrp-2022-rules-2-aug.pdf</a>.
+</div>
+<div id="ref-pillac2013" class="csl-entry" role="listitem">
+Pillac, Victor, Michel Gendreau, Christelle Guéret, and Andrés L.
+Medaglia. 2013. <span>“A Review of Dynamic Vehicle Routing
+Problems.”</span> <em>European Journal of Operational Research</em> 225:
+1–11. <a
+href="https://doi.org/10.1016/j.ejor.2012.08.015">https://doi.org/10.1016/j.ejor.2012.08.015</a>.
+</div>
+<div id="ref-sargent2013" class="csl-entry" role="listitem">
+Sargent, Robert G. 2013. <span>“Verification and Validation of
+Simulation Models.”</span> <em>Journal of Simulation</em> 7: 12–24. <a
+href="https://doi.org/10.1057/jos.2012.20">https://doi.org/10.1057/jos.2012.20</a>.
+</div>
+<div id="ref-solomon1987" class="csl-entry" role="listitem">
+Solomon, Marius M. 1987. <span>“Algorithms for the Vehicle Routing and
+Scheduling Problems with Time Window Constraints.”</span> <em>Operations
+Research</em> 35: 254–65. <a
+href="https://doi.org/10.1287/opre.35.2.254">https://doi.org/10.1287/opre.35.2.254</a>.
+</div>
+<div id="ref-uchoa2017" class="csl-entry" role="listitem">
+Uchoa, Eduardo, Diego Pecin, Artur Pessoa, Marcus Poggi, Thibaut Vidal,
+and Anand Subramanian. 2017. <span>“New Benchmark Instances for the
+Capacitated Vehicle Routing Problem.”</span> <em>European Journal of
+Operational Research</em> 257: 845–58. <a
+href="https://doi.org/10.1016/j.ejor.2016.08.012">https://doi.org/10.1016/j.ejor.2016.08.012</a>.
+</div>
+<div id="ref-wb2021" class="csl-entry" role="listitem">
+World Bank. 2021. <span>“Bangladesh Systematic Country Diagnostic: 2021
+Update.”</span> World Bank. <a
+href="https://documents1.worldbank.org/curated/en/178451636728252454/pdf/Bangladesh-Systematic-Country-Diagnostic-2021-Update.pdf">https://documents1.worldbank.org/curated/en/178451636728252454/pdf/Bangladesh-Systematic-Country-Diagnostic-2021-Update.pdf</a>.
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"version":"0.2.0","configurations":[{"name":"Reproduce the routing study","type":"debugpy","request":"launch","program":"${workspaceFolder}/launch.py","console":"integratedTerminal","cwd":"${workspaceFolder}"}]}
